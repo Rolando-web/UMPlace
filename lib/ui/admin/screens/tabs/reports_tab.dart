@@ -25,7 +25,8 @@ class _ReportsTabState extends State<ReportsTab> {
               children: [
                 _buildFilterChip('All'),
                 _buildFilterChip('Pending'),
-                _buildFilterChip('Under Review'),
+                _buildFilterChip('Submitted to Office'),
+                _buildFilterChip('Rejected'),
                 _buildFilterChip('Resolved'),
               ],
             ),
@@ -66,16 +67,20 @@ class _ReportsTabState extends State<ReportsTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 itemCount: docs.length,
                 itemBuilder: (context, index) {
+                  final reportId = docs[index].id;
                   final data = docs[index].data() as Map<String, dynamic>;
-                  return AdminReportCard(
-                    severity: data['severity'] ?? 'MEDIUM',
-                    category: data['category'] ?? 'General',
-                    time: _timeAgo((data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now()),
-                    title: data['title'] ?? 'No Title',
-                    seller: data['sellerName'] ?? 'Unknown',
-                    reporter: data['reporterName'] ?? 'Anonymous',
-                    description: data['description'] ?? '',
-                    status: data['status'] ?? 'pending',
+                  return GestureDetector(
+                    onTap: () => _showReportActionDialog(reportId, data),
+                    child: AdminReportCard(
+                      severity: data['severity'] ?? 'MEDIUM',
+                      category: data['category'] ?? 'General',
+                      time: _timeAgo((data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now()),
+                      title: data['title'] ?? 'No Title',
+                      seller: data['sellerName'] ?? 'Unknown',
+                      reporter: data['reporterName'] ?? 'Anonymous',
+                      description: data['description'] ?? '',
+                      status: data['status'] ?? 'pending',
+                    ),
                   );
                 },
               );
@@ -83,6 +88,103 @@ class _ReportsTabState extends State<ReportsTab> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showReportActionDialog(String reportId, Map<String, dynamic> data) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Container(
+            width: 500,
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Manage Report', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                  ],
+                ),
+                const Divider(),
+                const SizedBox(height: 16),
+                Text('Title: ${data['title']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 8),
+                Text('Category: ${data['category']} | Severity: ${data['severity']}'),
+                const SizedBox(height: 16),
+                const Text('Description:', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(8)),
+                  child: Text(data['description'] ?? 'No description', style: TextStyle(color: Colors.grey.shade700)),
+                ),
+                const SizedBox(height: 16),
+                Text('Current Status: ${(data['status'] ?? 'pending').toString().toUpperCase()}', style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          FirebaseFirestore.instance.collection('reports').doc(reportId).update({'status': 'rejected'});
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report Rejected'), backgroundColor: Colors.red));
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.red,
+                          side: const BorderSide(color: Colors.red),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: const Text('Reject Report'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          FirebaseFirestore.instance.collection('reports').doc(reportId).update({'status': 'submitted to office'});
+                          Navigator.pop(context);
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report Submitted to Office'), backgroundColor: Colors.green));
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.blue,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                        child: const Text('Submit to Office'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      FirebaseFirestore.instance.collection('reports').doc(reportId).update({'status': 'resolved'});
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report marked as Resolved'), backgroundColor: Colors.green));
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    child: const Text('Mark as Resolved'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

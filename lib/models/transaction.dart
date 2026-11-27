@@ -8,8 +8,8 @@ class TransactionModel {
   final String listingTitle;
   final double amount;
   final double commission;
-  final String status; // 'pending', 'paid', 'released', 'refunded'
-  final String paymentMethod; // 'gcash', 'maya'
+  final String status;
+  final String paymentMethod;
   final String? paymongoPaymentId;
   final String category;
   final DateTime createdAt;

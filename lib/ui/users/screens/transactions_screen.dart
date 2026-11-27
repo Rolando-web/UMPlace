@@ -18,7 +18,12 @@ class TransactionsScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           backgroundColor: const Color(0xFFB11A23),
-          title: const Text('My Transactions', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          title: const Text('My Transactions',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
           bottom: const TabBar(
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white70,
@@ -31,27 +36,35 @@ class TransactionsScreen extends StatelessWidget {
         ),
         body: TabBarView(
           children: [
-            _buildTransactionList(currentUserId, isBuyer: true),
-            _buildTransactionList(currentUserId, isBuyer: false),
+            _buildTransactionList(context, currentUserId, isBuyer: true),
+            _buildTransactionList(context, currentUserId, isBuyer: false),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildTransactionList(String? userId, {required bool isBuyer}) {
+  Widget _buildTransactionList(BuildContext context, String? userId,
+      {required bool isBuyer}) {
+    if (userId == null) {
+      return const Center(child: Text('You must be logged in to view transactions.'));
+    }
+
     return StreamBuilder<QuerySnapshot>(
       stream: FirebaseFirestore.instance
           .collection('transactions')
           .where(isBuyer ? 'buyerId' : 'sellerId', isEqualTo: userId)
-          .orderBy('createdAt', descending: true)
           .snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('Error loading transactions: ${snapshot.error}'));
+        }
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+        final docs = snapshot.data?.docs ?? [];
+        if (docs.isEmpty) {
           return Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -64,19 +77,35 @@ class TransactionsScreen extends StatelessWidget {
           );
         }
 
+        final transactions = docs
+            .map((doc) => TransactionModel.fromFirestore(doc))
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
         return ListView.builder(
           padding: const EdgeInsets.all(16),
-          itemCount: snapshot.data!.docs.length,
+          itemCount: transactions.length,
           itemBuilder: (context, index) {
-            final tx = TransactionModel.fromFirestore(snapshot.data!.docs[index]);
+            final tx = transactions[index];
             return TransactionCard(
-              tx: tx, 
+              tx: tx,
               isBuyer: isBuyer,
               onConfirmReceipt: () => _confirmReceipt(context, tx),
+              onLeaveReview: (isBuyer && tx.status == 'released')
+                  ? () => _openReviewModal(context, tx)
+                  : null,
             );
           },
         );
       },
+    );
+  }
+
+  void _openReviewModal(BuildContext context, TransactionModel tx) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => ReviewModal(tx: tx),
     );
   }
 
@@ -89,16 +118,22 @@ class TransactionsScreen extends StatelessWidget {
           'By confirming, you agree that you have received the item and it is in the described condition. This will release the funds to the seller and cannot be undone.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(context);
               await PaymongoService.releaseFunds(tx.id);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Funds released successfully!'), backgroundColor: Colors.green),
+                  const SnackBar(
+                    content: Text('Funds released successfully!'),
+                    backgroundColor: Colors.green,
+                  ),
                 );
-                // Trigger Review Modal
+                // Automatically prompt review after confirming receipt
                 showDialog(
                   context: context,
                   barrierDismissible: false,
@@ -106,7 +141,10 @@ class TransactionsScreen extends StatelessWidget {
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Confirm & Release'),
           ),
         ],

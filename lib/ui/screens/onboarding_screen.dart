@@ -16,7 +16,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     OnboardingData(
       title: 'Welcome to UMPlace',
       description: 'The exclusive marketplace for University of Mindanao students. Buy and sell with people you trust.',
-      icon: Icons.school_outlined,
+      imagePath: 'assets/images/LOGO.png',
     ),
     OnboardingData(
       title: 'Trust Score System',
@@ -56,11 +56,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          _pages[index].icon,
-                          size: 100,
-                          color: const Color(0xFFB11A23),
-                        ),
+                        if (_pages[index].imagePath != null)
+                          Image.asset(
+                            _pages[index].imagePath!,
+                            width: 100,
+                            height: 100,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Icon(
+                                Icons.school_outlined,
+                                size: 100,
+                                color: Color(0xFFB11A23),
+                              );
+                            },
+                          )
+                        else
+                          Icon(
+                            _pages[index].icon!,
+                            size: 100,
+                            color: const Color(0xFFB11A23),
+                          ),
                         const SizedBox(height: 40),
                         Text(
                           _pages[index].title,
@@ -143,11 +157,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 class OnboardingData {
   final String title;
   final String description;
-  final IconData icon;
+  final IconData? icon;
+  final String? imagePath;
 
   OnboardingData({
     required this.title,
     required this.description,
-    required this.icon,
+    this.icon,
+    this.imagePath,
   });
 }

@@ -116,11 +116,13 @@ class _ManageListingsTabViewState extends State<_ManageListingsTabView> with Sin
                             : Colors.red,
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          'Review Listing — ${listing.status.toUpperCase()}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        Expanded(
+                          child: Text(
+                            'Review Listing — ${listing.status.toUpperCase()}',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        const Spacer(),
                         IconButton(
                           icon: const Icon(Icons.close),
                           onPressed: () => Navigator.pop(dialogContext),

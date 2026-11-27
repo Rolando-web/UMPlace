@@ -9,6 +9,8 @@ class UserModel {
   final bool hasCompletedOnboarding;
   final String? studentIdUrl;
   final Map<String, String>? paymentMethods; // e.g., {'gcash': '09123456789', 'maya': '09123456789'}
+  final List<String> savedItems;
+  final String? profileImageUrl;
   final DateTime? createdAt;
 
   UserModel({
@@ -20,6 +22,8 @@ class UserModel {
     this.hasCompletedOnboarding = false,
     this.studentIdUrl,
     this.paymentMethods,
+    this.savedItems = const [],
+    this.profileImageUrl,
     this.createdAt,
   });
 
@@ -38,6 +42,8 @@ class UserModel {
       paymentMethods: data['paymentMethods'] != null 
           ? Map<String, String>.from(data['paymentMethods']) 
           : null,
+      savedItems: List<String>.from(data['savedItems'] ?? []),
+      profileImageUrl: data['profileImageUrl'],
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
   }
@@ -51,6 +57,8 @@ class UserModel {
       'hasCompletedOnboarding': hasCompletedOnboarding,
       'studentIdUrl': studentIdUrl,
       'paymentMethods': paymentMethods,
+      'savedItems': savedItems,
+      'profileImageUrl': profileImageUrl,
       'createdAt': createdAt ?? FieldValue.serverTimestamp(),
     };
   }

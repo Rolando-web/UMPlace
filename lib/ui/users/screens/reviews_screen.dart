@@ -3,6 +3,7 @@ import '../../../models/review.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/review_service.dart';
 import 'package:intl/intl.dart';
+import '../widgets/umplace_app_bar.dart';
 
 class ReviewsScreen extends StatelessWidget {
   const ReviewsScreen({super.key});
@@ -12,13 +13,14 @@ class ReviewsScreen extends StatelessWidget {
     final currentUserId = AuthService().currentUserId;
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFB11A23),
-        title: const Text('My Reviews', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
+      appBar: UMPlaceAppBar(
+        title: 'My Reviews',
+        extraActions: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
       ),
       body: StreamBuilder<List<ReviewModel>>(
         stream: ReviewService.getUserReviews(currentUserId ?? ''),

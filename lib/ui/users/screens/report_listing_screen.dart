@@ -1,8 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../widgets/report_listing_widgets.dart';
 
 class ReportListingScreen extends StatefulWidget {
-  const ReportListingScreen({super.key});
+  final String listingId;
+  final String title;
+  final String sellerName;
+  final String price;
+  final String? imageUrl;
+
+  const ReportListingScreen({
+    super.key,
+    required this.listingId,
+    required this.title,
+    required this.sellerName,
+    required this.price,
+    this.imageUrl,
+  });
 
   @override
   State<ReportListingScreen> createState() => _ReportListingScreenState();
@@ -10,6 +25,8 @@ class ReportListingScreen extends StatefulWidget {
 
 class _ReportListingScreenState extends State<ReportListingScreen> {
   String? _selectedReason;
+  final TextEditingController _descriptionController = TextEditingController();
+  bool _isSubmitting = false;
 
   final List<Map<String, dynamic>> _reasons = [
     {'icon': Icons.search, 'title': 'Selling Lost & Found Items', 'color': Colors.grey.shade700},
@@ -18,6 +35,88 @@ class _ReportListingScreenState extends State<ReportListingScreen> {
     {'icon': Icons.block, 'title': 'Inappropriate Content', 'color': Colors.red.shade700},
     {'icon': Icons.email_outlined, 'title': 'Spam or Duplicate', 'color': Colors.blue.shade300},
   ];
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  String _determineSeverity(String reason) {
+    if (reason == 'Suspected Stolen Item' || reason == 'Inappropriate Content') {
+      return 'CRITICAL';
+    }
+    if (reason == 'Fraudulent Listing') {
+      return 'HIGH';
+    }
+    if (reason == 'Selling Lost & Found Items') {
+      return 'MEDIUM';
+    }
+    return 'LOW'; // Spam or duplicate
+  }
+
+  Future<void> _submitReport() async {
+    if (_selectedReason == null) return;
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      final reporterId = user?.uid ?? 'anonymous';
+      String reporterName = 'Anonymous';
+      if (user != null) {
+        if (user.displayName != null && user.displayName!.isNotEmpty) {
+          reporterName = user.displayName!;
+        } else if (user.email != null) {
+          reporterName = user.email!.split('@')[0];
+        }
+      }
+
+      final reportData = {
+        'listingId': widget.listingId,
+        'title': widget.title,
+        'sellerName': widget.sellerName,
+        'reporterId': reporterId,
+        'reporterName': reporterName,
+        'category': _selectedReason,
+        'description': _descriptionController.text.trim().isNotEmpty
+            ? _descriptionController.text.trim()
+            : 'Reported for: $_selectedReason',
+        'status': 'pending',
+        'severity': _determineSeverity(_selectedReason!),
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+
+      await FirebaseFirestore.instance.collection('reports').add(reportData);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Report submitted successfully. Thank you for keeping UMPlace safe!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to submit report: $e'),
+            backgroundColor: const Color(0xFFB11A23),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,17 +188,27 @@ class _ReportListingScreenState extends State<ReportListingScreen> {
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: Colors.grey.shade200),
                             ),
+                            child: widget.imageUrl != null
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Image.network(
+                                      widget.imageUrl!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) => const Icon(Icons.broken_image, color: Colors.grey),
+                                    ),
+                                  )
+                                : const Icon(Icons.image, color: Colors.grey),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('HP Laptop Charger 65W Type-C', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                                 const SizedBox(height: 4),
-                                Text('Seller: Juan Diaz', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                                Text('Seller: ${widget.sellerName}', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
                                 const SizedBox(height: 2),
-                                const Text('₱800', style: TextStyle(color: Color(0xFFB11A23), fontWeight: FontWeight.bold, fontSize: 12)),
+                                Text(widget.price, style: const TextStyle(color: Color(0xFFB11A23), fontWeight: FontWeight.bold, fontSize: 12)),
                               ],
                             ),
                           ),
@@ -125,6 +234,27 @@ class _ReportListingScreenState extends State<ReportListingScreen> {
                     },
                   );
                 }),
+
+                const SizedBox(height: 24),
+                const Text('Additional Details (Optional)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _descriptionController,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    hintText: 'Please provide any additional details that might help our admin team review this report...',
+                    hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(color: Colors.grey.shade300),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFB11A23)),
+                    ),
+                    contentPadding: const EdgeInsets.all(12),
+                  ),
+                ),
               ],
             ),
           ),
@@ -141,15 +271,24 @@ class _ReportListingScreenState extends State<ReportListingScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: _selectedReason != null ? () {} : null,
+                    onPressed: _selectedReason != null && !_isSubmitting ? _submitReport : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red.shade300,
+                      backgroundColor: const Color(0xFFB11A23),
                       disabledBackgroundColor: Colors.red.shade200,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       elevation: 0,
                     ),
-                    child: const Text('Submit Report', style: TextStyle(color: Colors.white)),
+                    child: _isSubmitting
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text('Submit Report', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -161,5 +300,4 @@ class _ReportListingScreenState extends State<ReportListingScreen> {
       ),
     );
   }
-
 }

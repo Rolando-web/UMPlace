@@ -2,10 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../widgets/category_chip.dart';
 import '../widgets/product_card.dart';
+import '../widgets/umplace_app_bar.dart';
 import '../../../models/listing.dart';
 
-class ExploreScreen extends StatelessWidget {
+class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
+
+  @override
+  State<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends State<ExploreScreen> {
+  String _searchQuery = '';
+  String _selectedCategory = 'All';
+
+  final List<String> _categories = [
+    'All',
+    'Books & Notes',
+    'Clothing',
+    'Electronics',
+  ];
 
   String _timeAgo(DateTime date) {
     final diff = DateTime.now().difference(date);
@@ -19,17 +35,9 @@ class ExploreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFB11A23), // UM Maroon
-        elevation: 0,
-        title: Row(
-          children: [
-            Image.asset('assets/images/LOGO.png', width: 32, height: 32, errorBuilder: (c,e,s) => const Icon(Icons.school, color: Colors.white)),
-            const SizedBox(width: 8),
-            const Text('Explore', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-          ],
-        ),
-        actions: [
+      appBar: UMPlaceAppBar(
+        title: 'Explore',
+        extraActions: [
           IconButton(icon: const Icon(Icons.tune, color: Colors.white), onPressed: () {}),
         ],
       ),
@@ -44,9 +52,10 @@ class ExploreScreen extends StatelessWidget {
                 color: Colors.grey.shade100,
                 borderRadius: BorderRadius.circular(24),
               ),
-              child: const TextField(
-                decoration: InputDecoration(
-                  hintText: 'Search all listings...',
+              child: TextField(
+                onChanged: (value) => setState(() => _searchQuery = value),
+                decoration: const InputDecoration(
+                  hintText: 'Search all listings by title or category...',
                   prefixIcon: Icon(Icons.search, color: Colors.grey),
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -58,15 +67,20 @@ class ExploreScreen extends StatelessWidget {
           // Categories
           SizedBox(
             height: 40,
-            child: ListView(
+            child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                CategoryChip(label: 'All', isSelected: true),
-                CategoryChip(label: 'Books & Notes'),
-                CategoryChip(label: 'Clothing'),
-                CategoryChip(label: 'Electronics'),
-              ],
+              itemCount: _categories.length,
+              itemBuilder: (context, index) {
+                final cat = _categories[index];
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedCategory = cat),
+                  child: CategoryChip(
+                    label: cat,
+                    isSelected: _selectedCategory == cat,
+                  ),
+                );
+              },
             ),
           ),
           
@@ -79,14 +93,27 @@ class ExploreScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('listings')
-                      .snapshots(),
+                  stream: FirebaseFirestore.instance.collection('listings').snapshots(),
                   builder: (context, snapshot) {
                     final count = snapshot.hasData 
                         ? snapshot.data!.docs.where((doc) {
                             final data = doc.data() as Map<String, dynamic>;
-                            return data['status'] == 'active';
+                            if (data['status'] != 'active') return false;
+                            
+                            if (_selectedCategory != 'All' && data['category'] != _selectedCategory) {
+                              return false;
+                            }
+                            
+                            if (_searchQuery.trim().isNotEmpty) {
+                              final title = (data['title'] as String?)?.toLowerCase() ?? '';
+                              final category = (data['category'] as String?)?.toLowerCase() ?? '';
+                              final query = _searchQuery.trim().toLowerCase();
+                              
+                              if (!title.contains(query) && !category.contains(query)) {
+                                return false;
+                              }
+                            }
+                            return true;
                           }).length
                         : 0;
                     return Text('$count listings found', style: TextStyle(color: Colors.grey.shade600));
@@ -105,7 +132,7 @@ class ExploreScreen extends StatelessWidget {
           
           const SizedBox(height: 16),
           
-          // Grid - FETCHED FROM FIRESTORE (only active/approved)
+          // Grid
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
@@ -120,7 +147,22 @@ class ExploreScreen extends StatelessWidget {
                 final allDocs = snapshot.hasData ? snapshot.data!.docs : [];
                 final docs = allDocs.where((doc) {
                   final data = doc.data() as Map<String, dynamic>;
-                  return data['status'] == 'active';
+                  if (data['status'] != 'active') return false;
+                  
+                  if (_selectedCategory != 'All' && data['category'] != _selectedCategory) {
+                    return false;
+                  }
+                  
+                  if (_searchQuery.trim().isNotEmpty) {
+                    final title = (data['title'] as String?)?.toLowerCase() ?? '';
+                    final category = (data['category'] as String?)?.toLowerCase() ?? '';
+                    final query = _searchQuery.trim().toLowerCase();
+                    
+                    if (!title.contains(query) && !category.contains(query)) {
+                      return false;
+                    }
+                  }
+                  return true;
                 }).toList();
 
                 if (snapshot.hasError || docs.isEmpty) {
@@ -130,9 +172,16 @@ class ExploreScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey.shade300),
                         const SizedBox(height: 16),
-                        Text('No Active Listing', style: TextStyle(color: Colors.grey.shade500, fontSize: 16)),
-                        const SizedBox(height: 8),
-                        Text('Be the first to post!', style: TextStyle(color: Colors.grey.shade400, fontSize: 14)),
+                        Text(
+                          _searchQuery.isEmpty && _selectedCategory == 'All' 
+                            ? 'No Active Listing' 
+                            : 'No matching listings found', 
+                          style: TextStyle(color: Colors.grey.shade500, fontSize: 16)
+                        ),
+                        if (_searchQuery.isEmpty && _selectedCategory == 'All') ...[
+                          const SizedBox(height: 8),
+                          Text('Be the first to post!', style: TextStyle(color: Colors.grey.shade400, fontSize: 14)),
+                        ],
                       ],
                     ),
                   );
@@ -144,7 +193,7 @@ class ExploreScreen extends StatelessWidget {
                     crossAxisCount: 2,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 16,
-                    childAspectRatio: 0.7,
+                    childAspectRatio: 0.65,
                   ),
                   itemCount: docs.length,
                   itemBuilder: (context, index) {
@@ -177,5 +226,4 @@ class ExploreScreen extends StatelessWidget {
       ),
     );
   }
-
 }

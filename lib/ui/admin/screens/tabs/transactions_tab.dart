@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../widgets/admin_widgets.dart';
+import '../../../../models/transaction.dart';
 
 class TransactionsTab extends StatelessWidget {
   const TransactionsTab({super.key});
+
+  void _showTransactionDetails(BuildContext context, TransactionModel tx) {
+    showDialog(
+      context: context,
+      builder: (context) => AdminTransactionDetailModal(tx: tx),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,31 +46,15 @@ class TransactionsTab extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           itemCount: docs.length,
           itemBuilder: (context, index) {
-            final data = docs[index].data() as Map<String, dynamic>;
-            final createdAt = (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now();
+            final tx = TransactionModel.fromFirestore(docs[index]);
             
             return AdminTransactionCard(
-              statusBadge: (data['status'] ?? 'pending').toUpperCase(),
-              itemCategory: data['category'] ?? 'General',
-              time: _timeAgo(createdAt),
-              title: data['title'] ?? 'Transaction',
-              amount: '₱${(data['amount'] ?? 0).toStringAsFixed(2)}',
-              fee: '₱${((data['amount'] ?? 0) * 0.10).toStringAsFixed(2)}', // 10% fee
-              paymentMethod: data['paymentMethod'] ?? 'GCash',
-              bottomBadgeStatus: data['status'] ?? 'pending',
+              tx: tx,
+              onTap: () => _showTransactionDetails(context, tx),
             );
           },
         );
       },
     );
-  }
-
-  String _timeAgo(DateTime date) {
-    final diff = DateTime.now().difference(date);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    if (diff.inDays < 7) return '${diff.inDays}d ago';
-    return '${(diff.inDays / 7).floor()}w ago';
   }
 }

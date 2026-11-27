@@ -4,7 +4,10 @@ import 'my_listings_screen.dart';
 import 'settings_screen.dart';
 import 'transactions_screen.dart';
 import 'reviews_screen.dart';
+import 'edit_profile_screen.dart';
+import 'saved_items_screen.dart';
 import '../widgets/profile_widgets.dart';
+import '../widgets/umplace_app_bar.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/cloudinary_service.dart';
 import '../../../models/user_model.dart';
@@ -71,11 +74,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final initial = userData.displayName.isNotEmpty ? userData.displayName[0].toUpperCase() : 'U';
 
         return Scaffold(
-          appBar: AppBar(
-            backgroundColor: const Color(0xFFB11A23),
-            elevation: 0,
-            title: const Text('Profile', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-          ),
+          appBar: const UMPlaceAppBar(title: 'Profile'),
           body: SingleChildScrollView(
             child: Column(
               children: [
@@ -87,7 +86,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     CircleAvatar(
                       radius: 40,
                       backgroundColor: const Color(0xFFB11A23),
-                      child: Text(initial, style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+                      backgroundImage: userData.profileImageUrl != null ? NetworkImage(userData.profileImageUrl!) : null,
+                      child: userData.profileImageUrl == null
+                          ? Text(initial, style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold))
+                          : null,
                     ),
                   ],
                 ),
@@ -243,14 +245,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     crossAxisSpacing: 12,
                     childAspectRatio: 1.2,
                     children: [
-                      ProfileMenuCard(icon: Icons.edit_outlined, label: 'Edit Profile', onTap: () {}),
+                      ProfileMenuCard(icon: Icons.edit_outlined, label: 'Edit Profile', onTap: () {
+                        Navigator.push(context, MaterialPageRoute(builder: (context) => EditProfileScreen(user: userData)));
+                      }),
                       ProfileMenuCard(icon: Icons.inventory_2_outlined, label: 'My Listings', onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (context) => const MyListingsScreen()));
                       }),
                       ProfileMenuCard(icon: Icons.history_outlined, label: 'Transactions', onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (context) => const TransactionsScreen()));
                       }),
-                      ProfileMenuCard(icon: Icons.bookmark_border, label: 'Saved Items', onTap: () {}),
+                      ProfileMenuCard(icon: Icons.bookmark_border, label: 'Saved Items', onTap: () {
+                        Navigator.push(context, MaterialPageRoute(builder: (context) => const SavedItemsScreen()));
+                      }),
                       ProfileMenuCard(icon: Icons.chat_bubble_outline, label: 'Reviews', onTap: () {
                         Navigator.push(context, MaterialPageRoute(builder: (context) => const ReviewsScreen()));
                       }),

@@ -59,6 +59,18 @@ class AuthService {
 
       return userCredential;
     } catch (e) {
+      final errorStr = e.toString();
+      if (e is FirebaseAuthException &&
+          (e.code == 'popup-closed-by-user' ||
+           e.code == 'cancelled-popup-request')) {
+        return null;
+      }
+      if (errorStr.contains('popup-closed-by-user') ||
+          errorStr.contains('cancelled-popup-request') ||
+          errorStr.contains('sign_in_canceled') ||
+          errorStr.contains('12501')) {
+        return null;
+      }
       rethrow;
     }
   }
@@ -106,6 +118,18 @@ class AuthService {
 
       return userCredential;
     } catch (e) {
+      final errorStr = e.toString();
+      if (e is FirebaseAuthException &&
+          (e.code == 'popup-closed-by-user' ||
+           e.code == 'cancelled-popup-request')) {
+        return null;
+      }
+      if (errorStr.contains('popup-closed-by-user') ||
+          errorStr.contains('cancelled-popup-request') ||
+          errorStr.contains('sign_in_canceled') ||
+          errorStr.contains('12501')) {
+        return null;
+      }
       rethrow;
     }
   }
@@ -134,6 +158,48 @@ class AuthService {
     await _firestore.collection('users').doc(user.uid).update({
       'hasCompletedOnboarding': true,
     });
+  }
+
+  Future<void> toggleSavedItem(String listingId) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    
+    final docRef = _firestore.collection('users').doc(user.uid);
+    
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(docRef);
+      if (!snapshot.exists) return;
+      
+      final data = snapshot.data() as Map<String, dynamic>;
+      List<String> saved = List<String>.from(data['savedItems'] ?? []);
+      
+      if (saved.contains(listingId)) {
+        saved.remove(listingId);
+      } else {
+        saved.add(listingId);
+      }
+      
+      transaction.update(docRef, {'savedItems': saved});
+    });
+  }
+
+  Future<void> updateProfile(String newName, {String? profileImageUrl}) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    
+    // Update Firebase Auth profile
+    await user.updateDisplayName(newName);
+    if (profileImageUrl != null) {
+      await user.updatePhotoURL(profileImageUrl);
+    }
+    
+    // Update Firestore user document
+    final updateData = <String, dynamic>{'displayName': newName};
+    if (profileImageUrl != null) {
+      updateData['profileImageUrl'] = profileImageUrl;
+    }
+    
+    await _firestore.collection('users').doc(user.uid).update(updateData);
   }
 
   Future<void> verifyId(String idUrl) async {

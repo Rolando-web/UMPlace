@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../services/chat_service.dart';
 import '../../../models/chat.dart';
 import '../widgets/messages_widgets.dart';
+import '../widgets/umplace_app_bar.dart';
 import 'chat_screen.dart';
 
 class MessagesScreen extends StatelessWidget {
@@ -12,17 +13,7 @@ class MessagesScreen extends StatelessWidget {
     final chatService = ChatService();
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFB11A23), // UM Maroon
-        elevation: 0,
-        title: Row(
-          children: [
-            Image.asset('assets/images/LOGO.png', width: 32, height: 32, errorBuilder: (c,e,s) => const Icon(Icons.school, color: Colors.white)),
-            const SizedBox(width: 8),
-            const Text('Messages', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
-          ],
-        ),
-      ),
+      appBar: const UMPlaceAppBar(title: 'Messages'),
       body: StreamBuilder<List<ChatRoom>>(
         stream: chatService.getChatRooms(),
         builder: (context, snapshot) {

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../models/transaction.dart';
 
 class AdminFilterChip extends StatelessWidget {
   final String label;
@@ -457,36 +459,28 @@ class AdminCommissionRow extends StatelessWidget {
   }
 }
 
+
 class AdminTransactionCard extends StatelessWidget {
-  final String statusBadge; // COMPLETED, PENDING
-  final String itemCategory;
-  final String time;
-  final String title;
-  final String amount;
-  final String fee;
-  final String paymentMethod;
-  final String bottomBadgeStatus; // completed, pending
+  final TransactionModel tx;
+  final VoidCallback onTap;
 
   const AdminTransactionCard({
     super.key,
-    required this.statusBadge,
-    required this.itemCategory,
-    required this.time,
-    required this.title,
-    required this.amount,
-    required this.fee,
-    required this.paymentMethod,
-    required this.bottomBadgeStatus,
+    required this.tx,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     Color badgeColor;
     Color badgeTextColor = Colors.white;
-    if (statusBadge == 'PENDING') {
+    
+    final status = tx.status.toUpperCase();
+    
+    if (status == 'PENDING') {
       badgeColor = Colors.amber.shade400;
       badgeTextColor = Colors.black87;
-    } else if (statusBadge == 'PAID' || statusBadge == 'RELEASED') {
+    } else if (status == 'PAID' || status == 'RELEASED') {
       badgeColor = Colors.green.shade600;
       badgeTextColor = Colors.white;
     } else {
@@ -496,7 +490,7 @@ class AdminTransactionCard extends StatelessWidget {
 
     Color bottomBadgeColor;
     Color bottomBadgeBgColor;
-    if (bottomBadgeStatus == 'pending') {
+    if (tx.status == 'pending') {
       bottomBadgeColor = Colors.amber.shade700;
       bottomBadgeBgColor = Colors.amber.shade50;
     } else {
@@ -504,56 +498,246 @@ class AdminTransactionCard extends StatelessWidget {
       bottomBadgeBgColor = Colors.green.shade50;
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: statusBadge == 'PENDING' ? Colors.amber.shade400 : Colors.grey.shade300),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: tx.status == 'pending' ? Colors.amber.shade400 : Colors.grey.shade300),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.02),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(4)),
+                  child: Text(status, style: TextStyle(color: badgeTextColor, fontSize: 9, fontWeight: FontWeight.bold)),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(4)),
+                  child: Text(tx.category, style: TextStyle(color: Colors.grey.shade600, fontSize: 10)),
+                ),
+                const Spacer(),
+                Text(_timeAgo(tx.createdAt), style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(tx.listingTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const SizedBox(height: 8),
+            Text('Amount: ₱${tx.amount.toStringAsFixed(2)} • Fee: ₱${tx.commission.toStringAsFixed(2)}', 
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('Method: ${tx.paymentMethod.toUpperCase()}', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+                const Icon(Icons.chevron_right, size: 16, color: Colors.grey),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(color: bottomBadgeBgColor, borderRadius: BorderRadius.circular(12)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (tx.status == 'pending')
+                    Icon(Icons.access_time, color: bottomBadgeColor, size: 12),
+                  const SizedBox(width: 4),
+                  Text(tx.status, style: TextStyle(color: bottomBadgeColor, fontSize: 10, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  String _timeAgo(DateTime date) {
+    final diff = DateTime.now().difference(date);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${(diff.inDays / 7).floor()}w ago';
+  }
+}
+
+class AdminTransactionDetailModal extends StatelessWidget {
+  final TransactionModel tx;
+
+  const AdminTransactionDetailModal({super.key, required this.tx});
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Container(
+        width: 500,
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Transaction Details', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+              ],
+            ),
+            const Divider(),
+            const SizedBox(height: 16),
+            
+            _buildDetailRow('Reference ID', tx.id, isSelectable: true),
+            _buildDetailRow('PayMongo ID', tx.paymongoPaymentId ?? 'N/A', isSelectable: true),
+            const SizedBox(height: 20),
+            
+            const Text('PARTIES INVOLVED', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+            const SizedBox(height: 12),
+            _buildPartyCard('Buyer', tx.buyerId, Icons.shopping_bag_outlined, Colors.blue),
+            const SizedBox(height: 8),
+            const Center(child: Icon(Icons.arrow_downward, size: 16, color: Colors.grey)),
+            const SizedBox(height: 8),
+            _buildPartyCard('Seller', tx.sellerId, Icons.storefront_outlined, Colors.green),
+            
+            const SizedBox(height: 24),
+            
+            const Text('PAYMENT BREAKDOWN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+            const SizedBox(height: 12),
+            _buildFinancialRow('Total Amount', '₱${tx.amount.toStringAsFixed(2)}', isBold: true),
+            _buildFinancialRow('Platform Fee (5%)', '- ₱${tx.commission.toStringAsFixed(2)}', color: Colors.red),
+            const Divider(),
+            _buildFinancialRow('Seller Payout', '₱${(tx.amount - tx.commission).toStringAsFixed(2)}', color: Colors.green, isBold: true),
+            
+            const SizedBox(height: 24),
+            
+            Row(
+              children: [
+                Expanded(child: _buildInfoItem('Status', tx.status.toUpperCase())),
+                Expanded(child: _buildInfoItem('Date', _formatDate(tx.createdAt))),
+              ],
+            ),
+            const SizedBox(height: 24),
+            
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFB11A23),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Close'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value, {bool isSelectable = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: badgeColor, borderRadius: BorderRadius.circular(4)),
-                child: Text(statusBadge, style: TextStyle(color: badgeTextColor, fontSize: 9, fontWeight: FontWeight.bold)),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(color: Colors.grey.shade100, borderRadius: BorderRadius.circular(4)),
-                child: Text(itemCategory, style: TextStyle(color: Colors.grey.shade600, fontSize: 10)),
-              ),
-              const Spacer(),
-              Text(time, style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
-            ],
+          Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+          const SizedBox(height: 2),
+          isSelectable 
+            ? SelectableText(value, style: const TextStyle(fontFamily: 'monospace', fontSize: 13, fontWeight: FontWeight.w500))
+            : Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPartyCard(String role, String userId, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: color,
+            radius: 16,
+            child: Icon(icon, color: Colors.white, size: 16),
           ),
-          const SizedBox(height: 12),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-          const SizedBox(height: 8),
-          Text('Amount: $amount • Fee: $fee', style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
-          const SizedBox(height: 8),
-          Text('Payment Method: $paymentMethod', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(color: bottomBadgeBgColor, borderRadius: BorderRadius.circular(12)),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (bottomBadgeStatus == 'pending')
-                  Icon(Icons.access_time, color: bottomBadgeColor, size: 12),
-                const SizedBox(width: 4),
-                Text(bottomBadgeStatus, style: TextStyle(color: bottomBadgeColor, fontSize: 10, fontWeight: FontWeight.bold)),
+                Text(role, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
+                FutureBuilder<DocumentSnapshot>(
+                  future: FirebaseFirestore.instance.collection('users').doc(userId).get(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasData && snapshot.data!.exists) {
+                      final name = (snapshot.data!.data() as Map<String, dynamic>)['displayName'] ?? 'Unknown';
+                      return Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14));
+                    }
+                    return Text('ID: $userId', style: const TextStyle(fontSize: 12, color: Colors.grey));
+                  },
+                ),
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  Widget _buildFinancialRow(String label, String value, {bool isBold = false, Color? color}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
+          Text(value, style: TextStyle(
+            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+            color: color ?? Colors.black87,
+          )),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoItem(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+        const SizedBox(height: 4),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
+      ],
+    );
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 }

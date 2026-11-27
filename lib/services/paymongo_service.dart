@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -136,10 +137,20 @@ class PaymongoService {
 
   /// Generate test payment methods for a user
   static Future<void> generateTestPaymentMethods(String userId) async {
+    final random = Random();
+    String generateRandomNumber() {
+      final prefix = random.nextBool() ? '09' : '+63';
+      final buffer = StringBuffer(prefix);
+      for (int i = 0; i < 9; i++) {
+        buffer.write(random.nextInt(10));
+      }
+      return buffer.toString();
+    }
+
     await FirebaseFirestore.instance.collection('users').doc(userId).update({
       'paymentMethods': {
-        'gcash': '09123456789',
-        'maya': '09987654321',
+        'gcash': generateRandomNumber(),
+        'maya': generateRandomNumber(),
       }
     });
   }

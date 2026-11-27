@@ -3,6 +3,9 @@ import 'chat_screen.dart';
 import 'confirm_purchase_screen.dart';
 import 'report_listing_screen.dart';
 import '../../../services/chat_service.dart';
+import '../../../services/auth_service.dart';
+import '../../../models/user_model.dart';
+import '../../../utils/toast_utils.dart';
 import '../widgets/product_details_widgets.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
@@ -72,7 +75,25 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 padding: const EdgeInsets.all(8.0),
                 child: CircleAvatar(
                   backgroundColor: Colors.white,
-                  child: IconButton(icon: const Icon(Icons.bookmark_border, color: Colors.black), onPressed: () {}),
+                  child: StreamBuilder<UserModel?>(
+                    stream: AuthService().userModelStream,
+                    builder: (context, snapshot) {
+                      final isSaved = snapshot.data?.savedItems.contains(widget.listingId) ?? false;
+                      return IconButton(
+                        icon: Icon(
+                          isSaved ? Icons.bookmark : Icons.bookmark_border, 
+                          color: isSaved ? const Color(0xFFB11A23) : Colors.black
+                        ), 
+                        onPressed: () {
+                          AuthService().toggleSavedItem(widget.listingId);
+                          ToastUtils.showTopRightToast(
+                            context, 
+                            isSaved ? 'Removed from saved items' : 'Item saved!'
+                          );
+                        }
+                      );
+                    }
+                  ),
                 ),
               ),
             ],
@@ -295,11 +316,22 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
+             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
                 onPressed: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => const ReportListingScreen()));
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ReportListingScreen(
+                        listingId: widget.listingId,
+                        title: widget.title,
+                        sellerName: widget.sellerName,
+                        price: widget.price,
+                        imageUrl: widget.images.isNotEmpty ? widget.images[0] : null,
+                      ),
+                    ),
+                  );
                 },
                 icon: const Icon(Icons.warning_amber_rounded, color: Color(0xFFB11A23)),
                 label: const Text('Report', style: TextStyle(color: Color(0xFFB11A23))),
